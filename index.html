@@ -1,0 +1,1907 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoring Tangki BBM — SPBU 74.957.10</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+        .font-mono-num {
+            font-family: 'JetBrains Mono', monospace;
+            font-variant-numeric: tabular-nums;
+        }
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+        .liquid-fill {
+            transition: height 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-3 right-3 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+    <!-- Custom Modal Container -->
+    <div id="custom-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-5">
+            <h3 id="modal-title" class="text-base font-extrabold text-slate-900 mb-1.5">Konfirmasi</h3>
+            <p id="modal-body" class="text-xs sm:text-sm text-slate-600 mb-4 leading-relaxed"></p>
+            <div id="modal-actions" class="flex justify-end gap-2"></div>
+        </div>
+    </div>
+
+    <!-- HEADER RAMPING -->
+    <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
+        <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-red-600 to-rose-700 flex items-center justify-center font-extrabold text-white text-xs shadow shrink-0">
+                    ⛽
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <h1 class="text-sm sm:text-base font-extrabold tracking-tight truncate">SPBU 74.957.10</h1>
+                        <span class="hidden sm:inline-block text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-red-600/20 text-red-300 border border-red-500/30">Pertamina</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 truncate">Monitoring Tangki Pendam & Totalizer Shift</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="toggleSyncPanel()" id="sync-status-btn"
+                    class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition cursor-pointer">
+                    <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span id="sync-label" class="hidden sm:inline text-slate-200">Google Sheets</span>
+                    <span class="text-[10px] text-slate-400">▼</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Panel Pengaturan Sinkronisasi (Tersembunyi Default) -->
+        <div id="sync-panel" class="hidden bg-slate-800/95 border-t border-slate-700 px-3 sm:px-5 py-3">
+            <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div class="flex-1">
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">URL Google Apps Script (/exec)</label>
+                    <input type="text" id="gas-url-input" placeholder="https://script.google.com/macros/s/.../exec"
+                        class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="flex items-center gap-2 sm:pt-4">
+                    <button onclick="saveGasUrl()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white cursor-pointer">Simpan URL</button>
+                    <button onclick="syncFromCloud(true)" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer">Muat dari Cloud</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- BARIS KONTROL TANGGAL, SHIFT & NAVIGASI TAB -->
+        <div class="bg-slate-950/90 border-t border-slate-800 px-3 sm:px-5 py-2">
+            <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+                <!-- Tanggal & Shift -->
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <input type="date" id="report-date" onchange="onDateOrShiftChange()"
+                        class="bg-slate-800 border border-slate-700 text-white text-xs font-bold rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+
+                    <div class="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700">
+                        <button onclick="selectShift(1)" id="btn-shift-1" class="shift-btn px-2.5 py-1 rounded-md text-xs font-extrabold transition cursor-pointer">S1</button>
+                        <button onclick="selectShift(2)" id="btn-shift-2" class="shift-btn px-2.5 py-1 rounded-md text-xs font-extrabold transition cursor-pointer">S2</button>
+                        <button onclick="selectShift(3)" id="btn-shift-3" class="shift-btn px-2.5 py-1 rounded-md text-xs font-extrabold transition cursor-pointer">S3</button>
+                    </div>
+
+                    <input type="text" id="operator-name" placeholder="Nama Pengawas" oninput="triggerAutoSave()"
+                        class="w-28 sm:w-36 bg-slate-800 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <!-- Tab Navigasi -->
+                <div class="flex items-center gap-1 overflow-x-auto">
+                    <button onclick="switchTab('tab-tanks')" id="nav-tab-tanks" class="nav-tab px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-blue-600 text-white cursor-pointer whitespace-nowrap">1. Tangki & Meter</button>
+                    <button onclick="switchTab('tab-nozzles')" id="nav-tab-nozzles" class="nav-tab px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800 cursor-pointer whitespace-nowrap">2. Tabel 12 Nozzle</button>
+                    <button onclick="switchTab('tab-recon')" id="nav-tab-recon" class="nav-tab px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800 cursor-pointer whitespace-nowrap">3. Rekonsiliasi</button>
+                    <button onclick="switchTab('tab-calib')" id="nav-tab-calib" class="nav-tab px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800 cursor-pointer whitespace-nowrap">4. Kalibrasi & Harga</button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- KONTEN UTAMA -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-5 py-4 space-y-4">
+
+        <!-- ========================================================= -->
+        <!-- TAB 1: MONITORING TANGKI & INPUT METER TERPADU            -->
+        <!-- ========================================================= -->
+        <section id="tab-tanks" class="tab-content space-y-4">
+
+            <!-- Toolbar Aksi Cepat -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-xs flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span id="relay-badge" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        Status Estafet Shift Aktif
+                    </span>
+                    <button onclick="manualPullRelay()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer">
+                        ↻ Tarik Estafet Shift Sebelumnya
+                    </button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="autosave-indicator" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        ✓ Tersimpan Otomatis
+                    </span>
+                    <button onclick="saveShiftReport(true, true)" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow-xs transition cursor-pointer">
+                        ☁️ Kirim ke Cloud
+                    </button>
+                </div>
+            </div>
+
+            <!-- Collapsible 1: Ringkasan Stok Real-Time (Tersembunyi Default) -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                <button onclick="toggleSummarySection()" class="w-full px-4 py-2.5 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-left transition cursor-pointer">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm">📊</span>
+                        <span class="text-xs sm:text-sm font-extrabold text-slate-800">Ringkasan Stok Real-Time per Tangki & Produk BBM</span>
+                    </div>
+                    <span id="summary-toggle-label" class="text-xs font-bold text-blue-600">Tampilkan ▼</span>
+                </button>
+                <div id="summary-section-body" class="hidden p-4 border-t border-slate-200">
+                    <div id="realtime-summary-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"></div>
+                </div>
+            </div>
+
+            <!-- Kartu 5 Tangki Pendam & Input Totalizer (1 Kolom Penuh per Produk) -->
+            <div id="tanks-grid" class="grid grid-cols-1 gap-4"></div>
+
+            <!-- Collapsible 2: Rekap Mutasi Stok & Selisih Semua Produk (Tersembunyi Default) -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                <button onclick="toggleMutationSection()" class="w-full px-4 py-2.5 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-left transition cursor-pointer">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm">📋</span>
+                        <span class="text-xs sm:text-sm font-extrabold text-slate-800">Rekap Mutasi Stok & Selisih Semua Produk BBM</span>
+                    </div>
+                    <span id="mutation-toggle-label" class="text-xs font-bold text-blue-600">Tampilkan ▼</span>
+                </button>
+                <div id="mutation-section-body" class="hidden p-4 border-t border-slate-200 overflow-x-auto">
+                    <table class="w-full text-xs text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                                <th class="py-2 px-3 font-extrabold">Tangki / Produk</th>
+                                <th class="py-2 px-3 text-right font-extrabold">Stok Awal (L)</th>
+                                <th class="py-2 px-3 text-right font-extrabold">Terima DO (L)</th>
+                                <th class="py-2 px-3 text-right font-extrabold">Jual Nozzle (L)</th>
+                                <th class="py-2 px-3 text-right font-extrabold">Stok Teoritis (L)</th>
+                                <th class="py-2 px-3 text-right font-extrabold">Stok Fisik (L)</th>
+                                <th class="py-2 px-3 text-right font-extrabold">Selisih (L)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mutation-summary-tbody" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- TAB 2: TABEL RINGKAS 12 NOZZLE & OMZET                    -->
+        <!-- ========================================================= -->
+        <section id="tab-nozzles" class="tab-content hidden space-y-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                        <h2 class="text-base font-extrabold text-slate-900">Input & Rekap Totalizer 12 Nozzle</h2>
+                        <p class="text-xs text-slate-500">Tersinkron otomatis dengan input pada kartu masing-masing tangki.</p>
+                    </div>
+                    <div class="flex items-center gap-3 bg-slate-900 text-white px-3.5 py-2 rounded-xl">
+                        <div>
+                            <div class="text-[10px] text-slate-400 uppercase font-bold">Total Liter Shift</div>
+                            <div id="nozzle-total-liter" class="text-sm sm:text-base font-mono-num font-extrabold text-amber-300">0 L</div>
+                        </div>
+                        <div class="h-6 w-px bg-slate-700"></div>
+                        <div>
+                            <div class="text-[10px] text-slate-400 uppercase font-bold">Total Rupiah Shift</div>
+                            <div id="nozzle-total-rupiah" class="text-sm sm:text-base font-mono-num font-extrabold text-emerald-400">Rp 0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                                <th class="py-2.5 px-3 font-extrabold">Nozzle</th>
+                                <th class="py-2.5 px-3 font-extrabold">Produk & Tangki</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Tot. Awal</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Tera (L)</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Tot. Akhir</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Jual (L)</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Omzet (Rp)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="nozzles-tbody" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+                <div class="mt-2 text-right text-xs font-bold text-slate-500" id="nozzle-total-tera">Total Tera: 0 L</div>
+            </div>
+
+            <!-- Rekap Penjualan per Produk -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs overflow-x-auto">
+                <h3 class="text-sm font-extrabold text-slate-900 mb-3">Rekap Penjualan per Produk BBM</h3>
+                <table class="w-full text-xs text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                            <th class="py-2 px-3 font-extrabold">Produk BBM</th>
+                            <th class="py-2 px-3 font-extrabold">Nozzle Terhubung</th>
+                            <th class="py-2 px-3 text-right font-extrabold">Harga / Liter</th>
+                            <th class="py-2 px-3 text-right font-extrabold">Tera (L)</th>
+                            <th class="py-2 px-3 text-right font-extrabold">Total Jual (L)</th>
+                            <th class="py-2 px-3 text-right font-extrabold">Total Omzet (Rp)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="product-sales-tbody" class="divide-y divide-slate-200"></tbody>
+                </table>
+            </div>
+
+            <!-- Rekap Penjualan Harian Gabungan (Shift 1 + Shift 2 + Shift 3) -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Rekap Penjualan Harian Gabungan (Shift 1 + Shift 2 + Shift 3)</h3>
+                        <p class="text-xs text-slate-500">Akumulasi otomatis seluruh shift pada tanggal <strong id="daily-recap-date-label" class="text-slate-800"></strong>.</p>
+                    </div>
+                    <div class="flex items-center gap-3 bg-indigo-950 text-white px-3.5 py-2 rounded-xl">
+                        <div>
+                            <div class="text-[10px] text-indigo-300 uppercase font-bold">Total Harian (L)</div>
+                            <div id="daily-total-liter" class="text-sm sm:text-base font-mono-num font-extrabold text-amber-300">0 L</div>
+                        </div>
+                        <div class="h-6 w-px bg-indigo-800"></div>
+                        <div>
+                            <div class="text-[10px] text-indigo-300 uppercase font-bold">Total Harian (Rp)</div>
+                            <div id="daily-total-rupiah" class="text-sm sm:text-base font-mono-num font-extrabold text-emerald-400">Rp 0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tabel Rincian 12 Nozzle Gabungan S1 + S2 + S3 -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs text-left border-collapse">
+                        <thead>
+                            <tr class="bg-indigo-50 text-indigo-950 border-b border-indigo-200">
+                                <th class="py-2.5 px-3 font-extrabold">Nozzle</th>
+                                <th class="py-2.5 px-3 font-extrabold">Produk & Tangki</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Shift 1 (L)</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Shift 2 (L)</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Shift 3 (L)</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Total Liter</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Total Rupiah</th>
+                            </tr>
+                        </thead>
+                        <tbody id="daily-nozzles-tbody" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+
+                <!-- Tabel Rekap Harian per Produk BBM -->
+                <div class="overflow-x-auto pt-2 border-t border-slate-200">
+                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-2">Ringkasan Harian per Produk BBM (S1 + S2 + S3)</h4>
+                    <table class="w-full text-xs text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                                <th class="py-2 px-3 font-extrabold">Produk BBM</th>
+                                <th class="py-2 px-3 text-right font-extrabold">Shift 1 (L)</th>
+                                <th class="py-2 px-3 text-right font-extrabold">Shift 2 (L)</th>
+                                <th class="py-2 px-3 text-right font-extrabold">Shift 3 (L)</th>
+                                <th class="py-2 px-3 text-right font-extrabold">Total Harian (L)</th>
+                                <th class="py-2 px-3 text-right font-extrabold">Total Harian (Rp)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="daily-product-tbody" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+
+                <!-- Tabel Rekap Stok Awal, Penerimaan (DO), Penjualan & Gain/Loss Harian -->
+                <div class="overflow-x-auto pt-3 border-t border-slate-200">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div>
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Rekap Stok Awal, Penerimaan DO, Stok Akhir & Gain / Loss Harian (S1 – S3)</h4>
+                            <p class="text-[11px] text-slate-500">Stok Awal diambil dari shift pembuka hari ini, Penerimaan & Penjualan dijumlahkan dari S1+S2+S3, dan Stok Akhir Fisik dari shift penutup hari ini.</p>
+                        </div>
+                    </div>
+                    <table class="w-full text-xs text-left border-collapse">
+                        <thead>
+                            <tr class="bg-emerald-50 text-emerald-950 border-b border-emerald-200">
+                                <th class="py-2.5 px-3 font-extrabold">Tangki / Produk</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Stok Awal (L)</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Penerimaan DO (L)</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Penjualan Harian (L)</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Stok Teoritis (L)</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Stok Akhir Fisik (L)</th>
+                                <th class="py-2.5 px-3 text-right font-extrabold">Gain / Loss (L)</th>
+                                <th class="py-2.5 px-3 text-center font-extrabold">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="daily-stock-recon-tbody" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- TAB 3: REKONSILIASI LOSS / GAIN & RIWAYAT SHIFT           -->
+        <!-- ========================================================= -->
+        <section id="tab-recon" class="tab-content hidden space-y-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs overflow-x-auto">
+                <h2 class="text-base font-extrabold text-slate-900 mb-1">Rekonsiliasi Selisih Stok (Gain / Loss) Shift Aktif</h2>
+                <p class="text-xs text-slate-500 mb-3">Rumus: <strong>Stok Teoritis = Stok Awal + Terima DO - Penjualan Nozzle</strong> | <strong>Selisih = Stok Fisik Stik - Stok Teoritis</strong></p>
+                <table class="w-full text-xs text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                            <th class="py-2.5 px-3 font-extrabold">Tangki</th>
+                            <th class="py-2.5 px-3 text-right font-extrabold">Stok Awal</th>
+                            <th class="py-2.5 px-3 text-right font-extrabold">Terima DO</th>
+                            <th class="py-2.5 px-3 text-right font-extrabold">Terjual</th>
+                            <th class="py-2.5 px-3 text-right font-extrabold">Teoritis</th>
+                            <th class="py-2.5 px-3 text-right font-extrabold">Stik (cm)</th>
+                            <th class="py-2.5 px-3 text-right font-extrabold">Fisik (L)</th>
+                            <th class="py-2.5 px-3 text-right font-extrabold">Gain / Loss</th>
+                            <th class="py-2.5 px-3 text-center font-extrabold">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="recon-tbody" class="divide-y divide-slate-200"></tbody>
+                </table>
+            </div>
+
+            <!-- Rekap Stok Awal, Penerimaan & Gain/Loss Total Harian di Tab Rekonsiliasi -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs overflow-x-auto">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                        <h3 class="text-base font-extrabold text-slate-900">Rekap Stok Awal, Penerimaan DO & Gain / Loss Total Harian</h3>
+                        <p class="text-xs text-slate-500">Rekonsiliasi gabungan satu hari penuh (Shift 1 + Shift 2 + Shift 3) untuk tanggal <strong id="recon-daily-date-label" class="text-slate-800"></strong>.</p>
+                    </div>
+                </div>
+                <table class="w-full text-xs text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                            <th class="py-2.5 px-3 font-extrabold">Tangki / Produk</th>
+                            <th class="py-2.5 px-3 text-right font-extrabold">Stok Awal Hari (L)</th>
+                            <th class="py-2.5 px-3 text-right font-extrabold">Penerimaan DO (L)</th>
+                            <th class="py-2.5 px-3 text-right font-extrabold">Total Terjual (L)</th>
+                            <th class="py-2.5 px-3 text-right font-extrabold">Stok Teoritis (L)</th>
+                            <th class="py-2.5 px-3 text-right font-extrabold">Stok Akhir Fisik (L)</th>
+                            <th class="py-2.5 px-3 text-right font-extrabold">Gain / Loss Harian</th>
+                            <th class="py-2.5 px-3 text-center font-extrabold">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="recon-daily-stock-tbody" class="divide-y divide-slate-200"></tbody>
+                </table>
+            </div>
+
+            <!-- Riwayat Laporan Shift Tersimpan -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                        <h3 class="text-base font-extrabold text-slate-900">Riwayat Laporan Shift Tersimpan</h3>
+                        <p class="text-xs text-slate-500">Klik <strong>Muat</strong> untuk membuka kembali data shift pada tanggal tertentu.</p>
+                    </div>
+                    <button onclick="exportHistoryCSV()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold cursor-pointer">
+                        Unduh CSV
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                                <th class="py-2 px-3 font-extrabold">Tanggal</th>
+                                <th class="py-2 px-3 font-extrabold">Shift</th>
+                                <th class="py-2 px-3 font-extrabold">Pengawas</th>
+                                <th class="py-2 px-3 text-right font-extrabold">Total Liter</th>
+                                <th class="py-2 px-3 text-right font-extrabold">Total Rupiah</th>
+                                <th class="py-2 px-3 text-center font-extrabold">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-tbody" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- TAB 4: TABEL KALIBRASI TANGKI & HARGA BBM                 -->
+        <!-- ========================================================= -->
+        <section id="tab-calib" class="tab-content hidden space-y-4">
+            <!-- Pengaturan Harga BBM -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h2 class="text-base font-extrabold text-slate-900">Harga Jual BBM per Liter</h2>
+                        <p class="text-xs text-slate-500">Perubahan harga langsung menghitung ulang seluruh omzet Rupiah.</p>
+                    </div>
+                    <button onclick="savePrices()" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer">
+                        Simpan Harga
+                    </button>
+                </div>
+                <div id="prices-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+            </div>
+
+            <!-- Tabel Kalibrasi cm -> Liter -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                        <h2 class="text-base font-extrabold text-slate-900">Tabel Kalibrasi Stik Tangki (cm → Liter)</h2>
+                        <p class="text-xs text-slate-500">Mendukung interpolasi otomatis untuk angka desimal (misal: 142.5 cm).</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <select id="calib-tank-select" onchange="renderCalibrationTable()"
+                            class="bg-slate-100 border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-800">
+                            <option value="pertamax">Tangki 1 — Pertamax (10 KL)</option>
+                            <option value="pertalite1">Tangki 2 — Pertalite 1 (30 KL)</option>
+                            <option value="pertalite2">Tangki 3 — Pertalite 2 (20 KL)</option>
+                            <option value="dexlite">Tangki 4 — Dexlite (20 KL)</option>
+                            <option value="solar">Tangki 5 — Solar (30 KL)</option>
+                        </select>
+                        <button onclick="addCalibrationRow()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">
+                            + Baris
+                        </button>
+                    </div>
+                </div>
+                <div class="max-h-96 overflow-y-auto border border-slate-200 rounded-xl">
+                    <table class="w-full text-xs text-left border-collapse">
+                        <thead class="sticky top-0 bg-slate-100 text-slate-700 border-b border-slate-200">
+                            <tr>
+                                <th class="py-2 px-3 font-extrabold">Tinggi Stik (cm)</th>
+                                <th class="py-2 px-3 font-extrabold">Volume Kalibrasi (Liter)</th>
+                                <th class="py-2 px-3 text-right font-extrabold">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="calib-tbody" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // =========================================================================
+        // 1. KONFIGURASI TANGKI, NOZZLE & HARGA BBM SPBU 74.957.10
+        // =========================================================================
+        const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbx_SPBU7495710_PLACEHOLDER/exec";
+
+        const TANKS_CONFIG = [
+            {
+                id: 'pertamax',
+                name: 'Pertamax',
+                label: 'Tangki 1 — Pertamax',
+                capacity: 10000,
+                capacityKL: '10 KL',
+                maxCm: 200,
+                hex: '#2563eb',
+                badgeBg: 'bg-blue-100 text-blue-800 border-blue-200',
+                summaryHeaderBg: 'bg-gradient-to-r from-blue-800 to-indigo-900',
+                nozzleCardBg: 'bg-gradient-to-br from-blue-50 via-indigo-50/80 to-sky-100/90 border-blue-200',
+                nozzleTitleColor: 'text-blue-950'
+            },
+            {
+                id: 'pertalite1',
+                name: 'Pertalite',
+                label: 'Tangki 2 — Pertalite 1',
+                capacity: 30000,
+                capacityKL: '30 KL',
+                maxCm: 300,
+                hex: '#059669',
+                badgeBg: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                summaryHeaderBg: 'bg-gradient-to-r from-emerald-800 to-teal-900',
+                nozzleCardBg: 'bg-gradient-to-br from-emerald-50 via-green-50/80 to-teal-100/90 border-emerald-200',
+                nozzleTitleColor: 'text-emerald-950'
+            },
+            {
+                id: 'pertalite2',
+                name: 'Pertalite',
+                label: 'Tangki 3 — Pertalite 2',
+                capacity: 20000,
+                capacityKL: '20 KL',
+                maxCm: 250,
+                hex: '#0d9488',
+                badgeBg: 'bg-teal-100 text-teal-800 border-teal-200',
+                summaryHeaderBg: 'bg-gradient-to-r from-teal-800 to-cyan-900',
+                nozzleCardBg: 'bg-gradient-to-br from-teal-50 via-cyan-50/80 to-emerald-100/90 border-teal-200',
+                nozzleTitleColor: 'text-teal-950'
+            },
+            {
+                id: 'dexlite',
+                name: 'Dexlite',
+                label: 'Tangki 4 — Dexlite',
+                capacity: 20000,
+                capacityKL: '20 KL',
+                maxCm: 250,
+                hex: '#7c3aed',
+                badgeBg: 'bg-purple-100 text-purple-800 border-purple-200',
+                summaryHeaderBg: 'bg-gradient-to-r from-purple-800 to-fuchsia-900',
+                nozzleCardBg: 'bg-gradient-to-br from-purple-50 via-fuchsia-50/80 to-violet-100/90 border-purple-200',
+                nozzleTitleColor: 'text-purple-950'
+            },
+            {
+                id: 'solar',
+                name: 'Solar',
+                label: 'Tangki 5 — Solar',
+                capacity: 30000,
+                capacityKL: '30 KL',
+                maxCm: 300,
+                hex: '#d97706',
+                badgeBg: 'bg-amber-100 text-amber-800 border-amber-200',
+                summaryHeaderBg: 'bg-gradient-to-r from-amber-700 to-orange-900',
+                nozzleCardBg: 'bg-gradient-to-br from-amber-50 via-yellow-50/80 to-orange-100/90 border-amber-200',
+                nozzleTitleColor: 'text-amber-950'
+            }
+        ];
+
+        const NOZZLES_CONFIG = [
+            { id: 1,  code: 'N01', name: 'Nozzle 01', product: 'Pertalite', tankId: 'pertalite1' },
+            { id: 2,  code: 'N02', name: 'Nozzle 02', product: 'Pertalite', tankId: 'pertalite1' },
+            { id: 3,  code: 'N03', name: 'Nozzle 03', product: 'Pertamax',  tankId: 'pertamax' },
+            { id: 4,  code: 'N04', name: 'Nozzle 04', product: 'Pertamax',  tankId: 'pertamax' },
+            { id: 5,  code: 'N05', name: 'Nozzle 05', product: 'Pertalite', tankId: 'pertalite1' },
+            { id: 6,  code: 'N06', name: 'Nozzle 06', product: 'Pertalite', tankId: 'pertalite1' },
+            { id: 7,  code: 'N07', name: 'Nozzle 07', product: 'Pertalite', tankId: 'pertalite2' },
+            { id: 8,  code: 'N08', name: 'Nozzle 08', product: 'Pertalite', tankId: 'pertalite2' },
+            { id: 9,  code: 'N09', name: 'Nozzle 09', product: 'Dexlite',   tankId: 'dexlite' },
+            { id: 10, code: 'N10', name: 'Nozzle 10', product: 'Dexlite',   tankId: 'dexlite' },
+            { id: 11, code: 'N11', name: 'Nozzle 11', product: 'Solar',     tankId: 'solar' },
+            { id: 12, code: 'N12', name: 'Nozzle 12', product: 'Solar',     tankId: 'solar' }
+        ];
+
+        const PRODUCTS_LIST = [
+            { key: 'Pertamax',  label: 'Pertamax',  defaultPrice: 12950 },
+            { key: 'Pertalite', label: 'Pertalite', defaultPrice: 10000 },
+            { key: 'Dexlite',   label: 'Dexlite',   defaultPrice: 14550 },
+            { key: 'Solar',     label: 'Bio Solar', defaultPrice: 6800 }
+        ];
+
+        // State Utama Aplikasi
+        let appState = {
+            date: new Date().toISOString().split('T')[0],
+            shift: 1,
+            operator: '',
+            prices: {
+                Pertamax: 12950,
+                Pertalite: 10000,
+                Dexlite: 14550,
+                Solar: 6800
+            },
+            tanks: {
+                pertamax:   { cm: 0, awal: 0, terima: 0 },
+                pertalite1: { cm: 0, awal: 0, terima: 0 },
+                pertalite2: { cm: 0, awal: 0, terima: 0 },
+                dexlite:    { cm: 0, awal: 0, terima: 0 },
+                solar:      { cm: 0, awal: 0, terima: 0 }
+            },
+            nozzles: {},
+            calibrations: {},
+            history: []
+        };
+
+        // Inisialisasi default 12 nozzle
+        NOZZLES_CONFIG.forEach(n => {
+            appState.nozzles[n.id] = { awal: 0, tera: 0, akhir: 0 };
+        });
+
+        // =========================================================================
+        // 2. UTILITAS FORMATTER, TOAST & KALIBRASI INTERPOLASI
+        // =========================================================================
+        function formatNumber(num, decimals = 0) {
+            const val = Number(num) || 0;
+            return val.toLocaleString('id-ID', {
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: decimals
+            });
+        }
+
+        function formatRupiah(num) {
+            const val = Math.round(Number(num) || 0);
+            return 'Rp ' + val.toLocaleString('id-ID');
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-500',
+                error: 'bg-rose-600 text-white border-rose-500',
+                warning: 'bg-amber-600 text-white border-amber-500',
+                info: 'bg-slate-800 text-white border-slate-700'
+            };
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl shadow-lg border text-xs font-bold transition-all ${colors[type] || colors.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 300);
+            }, 3200);
+        }
+
+        function buildDefaultCalibration(tank) {
+            const rows = [];
+            const steps = 20;
+            for (let i = 0; i <= steps; i++) {
+                const cm = Math.round((tank.maxCm / steps) * i);
+                const ratio = i / steps;
+                const lit = Math.round(tank.capacity * (0.5 - 0.5 * Math.cos(Math.PI * ratio)));
+                rows.push({ cm, liter: lit });
+            }
+            return rows;
+        }
+
+        function initCalibrations() {
+            const saved = localStorage.getItem('spbu7495710_calib');
+            if (saved) {
+                try {
+                    appState.calibrations = JSON.parse(saved);
+                } catch (e) {
+                    appState.calibrations = {};
+                }
+            }
+            TANKS_CONFIG.forEach(t => {
+                if (!Array.isArray(appState.calibrations[t.id]) || appState.calibrations[t.id].length === 0) {
+                    appState.calibrations[t.id] = buildDefaultCalibration(t);
+                }
+            });
+        }
+
+        function cmToLiter(tankId, cmVal) {
+            const cm = parseFloat(cmVal) || 0;
+            if (cm <= 0) return 0;
+            const table = (appState.calibrations[tankId] || []).slice().sort((a, b) => a.cm - b.cm);
+            if (table.length === 0) return 0;
+            if (cm <= table[0].cm) return table[0].liter;
+            if (cm >= table[table.length - 1].cm) return table[table.length - 1].liter;
+
+            for (let i = 0; i < table.length - 1; i++) {
+                const p1 = table[i];
+                const p2 = table[i + 1];
+                if (cm >= p1.cm && cm <= p2.cm) {
+                    if (p2.cm === p1.cm) return p1.liter;
+                    const ratio = (cm - p1.cm) / (p2.cm - p1.cm);
+                    return p1.liter + ratio * (p2.liter - p1.liter);
+                }
+            }
+            return 0;
+        }
+
+        // =========================================================================
+        // 3. PERHITUNGAN PENJUALAN NOZZLE & TANGKI
+        // =========================================================================
+        function getNozzleStats(nozzleId) {
+            const cfg = NOZZLES_CONFIG.find(n => n.id === nozzleId);
+            const data = appState.nozzles[nozzleId] || { awal: 0, tera: 0, akhir: 0 };
+            const awal = parseFloat(data.awal) || 0;
+            const tera = parseFloat(data.tera) || 0;
+            const akhir = parseFloat(data.akhir) || 0;
+            const gross = akhir > 0 ? Math.max(0, akhir - awal) : 0;
+            const liter = Math.max(0, gross - tera);
+            const price = appState.prices[cfg.product] || 0;
+            const rupiah = liter * price;
+            return { awal, tera, akhir, liter, rupiah };
+        }
+
+        function getTankSalesStats(tankId) {
+            const tankNozzles = NOZZLES_CONFIG.filter(n => n.tankId === tankId);
+            let totalLiter = 0;
+            let totalRupiah = 0;
+            tankNozzles.forEach(n => {
+                const st = getNozzleStats(n.id);
+                totalLiter += st.liter;
+                totalRupiah += st.rupiah;
+            });
+            return { totalLiter, totalRupiah };
+        }
+
+        function getProductSalesStats(productKey) {
+            const prodNozzles = NOZZLES_CONFIG.filter(n => n.product === productKey);
+            let totalLiter = 0;
+            let totalRupiah = 0;
+            let totalTera = 0;
+            prodNozzles.forEach(n => {
+                const st = getNozzleStats(n.id);
+                totalLiter += st.liter;
+                totalRupiah += st.rupiah;
+                totalTera += st.tera;
+            });
+            return { totalLiter, totalRupiah, totalTera };
+        }
+
+        // =========================================================================
+        // 4. SISTEM ESTAFET BERANTAI ANTAR-SHIFT & LINTAS TANGGAL
+        // =========================================================================
+        function getPreviousDateStr(dateStr) {
+            const parts = dateStr.split('-').map(Number);
+            const d = new Date(parts[0], parts[1] - 1, parts[2]);
+            d.setDate(d.getDate() - 1);
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function getNextDateStr(dateStr) {
+            const parts = dateStr.split('-').map(Number);
+            const d = new Date(parts[0], parts[1] - 1, parts[2]);
+            d.setDate(d.getDate() + 1);
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function findPreviousShiftLog(targetDate, targetShift) {
+            let prevDate = targetDate;
+            let prevShift = targetShift - 1;
+            if (prevShift < 1) {
+                prevShift = 3;
+                prevDate = getPreviousDateStr(targetDate);
+            }
+
+            // 1. Cari shift persis sebelumnya
+            const exact = appState.history.find(h => h.date === prevDate && Number(h.shift) === prevShift);
+            if (exact) return exact;
+
+            // 2. Fallback: cari catatan terakhir yang tersedia sebelum (targetDate, targetShift)
+            const sortedBefore = appState.history
+                .filter(h => (h.date < targetDate) || (h.date === targetDate && Number(h.shift) < targetShift))
+                .sort((a, b) => {
+                    if (a.date !== b.date) return b.date.localeCompare(a.date);
+                    return Number(b.shift) - Number(a.shift);
+                });
+
+            return sortedBefore.length > 0 ? sortedBefore[0] : null;
+        }
+
+        function applyRelayFromLog(prevLog, onlyIfEmpty = false) {
+            if (!prevLog) return false;
+            let applied = false;
+
+            // Estafet Stok Akhir -> Stok Awal
+            if (prevLog.tanks) {
+                TANKS_CONFIG.forEach(t => {
+                    const prevTank = prevLog.tanks[t.id];
+                    if (prevTank) {
+                        const prevFisik = typeof prevTank.fisik === 'number'
+                            ? prevTank.fisik
+                            : cmToLiter(t.id, prevTank.cm || 0);
+                        if (!onlyIfEmpty || !(parseFloat(appState.tanks[t.id].awal) > 0)) {
+                            appState.tanks[t.id].awal = Math.round(prevFisik);
+                            applied = true;
+                        }
+                    }
+                });
+            }
+
+            // Estafet Totalizer Akhir -> Totalizer Awal
+            if (prevLog.nozzles) {
+                NOZZLES_CONFIG.forEach(n => {
+                    const prevNoz = prevLog.nozzles[n.id];
+                    if (prevNoz && prevNoz.akhir !== undefined) {
+                        const prevAkhir = parseFloat(prevNoz.akhir) || 0;
+                        if (!onlyIfEmpty || !(parseFloat(appState.nozzles[n.id].awal) > 0)) {
+                            appState.nozzles[n.id].awal = prevAkhir;
+                            applied = true;
+                        }
+                    }
+                });
+            }
+            return applied;
+        }
+
+        function cascadeRelayForward(startDate, startShift) {
+            let currDate = startDate;
+            let currShift = Number(startShift);
+
+            for (let step = 0; step < 15; step++) {
+                const currLog = appState.history.find(h => h.date === currDate && Number(h.shift) === currShift);
+                if (!currLog) break;
+
+                let nextDate = currDate;
+                let nextShift = currShift + 1;
+                if (nextShift > 3) {
+                    nextShift = 1;
+                    nextDate = getNextDateStr(currDate);
+                }
+
+                const nextLog = appState.history.find(h => h.date === nextDate && Number(h.shift) === nextShift);
+                if (!nextLog) break;
+
+                // Teruskan Stok Akhir currLog ke Stok Awal nextLog
+                TANKS_CONFIG.forEach(t => {
+                    const cTank = currLog.tanks?.[t.id];
+                    if (cTank && nextLog.tanks?.[t.id]) {
+                        const cFisik = typeof cTank.fisik === 'number' ? cTank.fisik : cmToLiter(t.id, cTank.cm || 0);
+                        nextLog.tanks[t.id].awal = Math.round(cFisik);
+                    }
+                });
+
+                // Teruskan Totalizer Akhir currLog ke Totalizer Awal nextLog
+                NOZZLES_CONFIG.forEach(n => {
+                    const cNoz = currLog.nozzles?.[n.id];
+                    if (cNoz && nextLog.nozzles?.[n.id]) {
+                        nextLog.nozzles[n.id].awal = parseFloat(cNoz.akhir) || 0;
+                    }
+                });
+
+                currDate = nextDate;
+                currShift = nextShift;
+            }
+        }
+
+        function manualPullRelay() {
+            const prevLog = findPreviousShiftLog(appState.date, appState.shift);
+            if (!prevLog) {
+                showToast('Belum ada data shift sebelumnya untuk ditarik.', 'warning');
+                return;
+            }
+            applyRelayFromLog(prevLog, false);
+            renderAll();
+            triggerAutoSave(true);
+            showToast(`Estafet ditarik & disimpan dari ${prevLog.date} Shift ${prevLog.shift}`, 'success');
+        }
+
+        function loadShiftContext(dateStr, shiftNum) {
+            appState.date = dateStr;
+            appState.shift = Number(shiftNum);
+            document.getElementById('report-date').value = appState.date;
+
+            document.querySelectorAll('.shift-btn').forEach(btn => {
+                btn.classList.remove('bg-blue-600', 'text-white', 'shadow-xs');
+                btn.classList.add('text-slate-300', 'hover:text-white');
+            });
+            const activeBtn = document.getElementById(`btn-shift-${appState.shift}`);
+            if (activeBtn) {
+                activeBtn.classList.remove('text-slate-300', 'hover:text-white');
+                activeBtn.classList.add('bg-blue-600', 'text-white', 'shadow-xs');
+            }
+
+            const existing = appState.history.find(h => h.date === appState.date && Number(h.shift) === appState.shift);
+            const prevLog = findPreviousShiftLog(appState.date, appState.shift);
+            const badge = document.getElementById('relay-badge');
+
+            if (existing) {
+                appState.operator = existing.operator || '';
+                document.getElementById('operator-name').value = appState.operator;
+                TANKS_CONFIG.forEach(t => {
+                    const st = existing.tanks?.[t.id] || { cm: 0, awal: 0, terima: 0 };
+                    appState.tanks[t.id] = {
+                        cm: parseFloat(st.cm) || 0,
+                        awal: parseFloat(st.awal) || 0,
+                        terima: parseFloat(st.terima) || 0
+                    };
+                });
+                NOZZLES_CONFIG.forEach(n => {
+                    const sn = existing.nozzles?.[n.id] || { awal: 0, tera: 0, akhir: 0 };
+                    appState.nozzles[n.id] = {
+                        awal: parseFloat(sn.awal) || 0,
+                        tera: parseFloat(sn.tera) || 0,
+                        akhir: parseFloat(sn.akhir) || 0
+                    };
+                });
+                // Jika ada kolom awal yang masih 0 tapi shift sebelumnya tersedia, lengkapi otomatis
+                if (prevLog) applyRelayFromLog(prevLog, true);
+                if (badge) badge.textContent = `Data Tersimpan (${appState.date} • S${appState.shift})`;
+            } else {
+                // Reset input baru lalu tarik otomatis dari shift sebelumnya
+                TANKS_CONFIG.forEach(t => {
+                    appState.tanks[t.id] = { cm: 0, awal: 0, terima: 0 };
+                });
+                NOZZLES_CONFIG.forEach(n => {
+                    appState.nozzles[n.id] = { awal: 0, tera: 0, akhir: 0 };
+                });
+                if (prevLog) {
+                    applyRelayFromLog(prevLog, false);
+                    if (badge) badge.textContent = `Estafet Otomatis dari ${prevLog.date} S${prevLog.shift}`;
+                } else {
+                    if (badge) badge.textContent = `Shift Baru (${appState.date} • S${appState.shift})`;
+                }
+            }
+
+            renderAll();
+            saveShiftReport(false, false);
+        }
+
+        function selectShift(shiftNum) {
+            saveShiftReport(false, false);
+            loadShiftContext(document.getElementById('report-date').value || appState.date, shiftNum);
+        }
+
+        function onDateOrShiftChange() {
+            const newDate = document.getElementById('report-date').value;
+            if (newDate) {
+                saveShiftReport(false, false);
+                loadShiftContext(newDate, appState.shift);
+            }
+        }
+
+        // =========================================================================
+        // 5. RENDER UI: KARTU 5 TANGKI, NOZZLE, REKONSILIASI & KALIBRASI
+        // =========================================================================
+        function renderRealtimeSummary() {
+            const container = document.getElementById('realtime-summary-grid');
+            if (!container) return;
+
+            container.innerHTML = TANKS_CONFIG.map(t => {
+                const st = appState.tanks[t.id];
+                const fisik = cmToLiter(t.id, st.cm);
+                const pct = Math.min(100, Math.round((fisik / t.capacity) * 100));
+                return `
+                    <div class="rounded-xl border border-slate-200 p-3 bg-slate-50">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-[11px] font-extrabold text-slate-800">${t.name}</span>
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${t.badgeBg}">${t.capacityKL}</span>
+                        </div>
+                        <div class="text-base font-mono-num font-extrabold text-slate-900">${formatNumber(fisik, 0)} L</div>
+                        <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden mt-1.5">
+                            <div class="h-full rounded-full" style="width:${pct}%; background-color:${t.hex};"></div>
+                        </div>
+                        <div class="text-[10px] text-slate-500 mt-1 flex justify-between">
+                            <span>Stik: ${st.cm || 0} cm</span>
+                            <span>${pct}%</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderTanksGrid() {
+            const grid = document.getElementById('tanks-grid');
+            if (!grid) return;
+
+            grid.innerHTML = TANKS_CONFIG.map(t => {
+                const state = appState.tanks[t.id];
+                const actualLiter = cmToLiter(t.id, state.cm);
+                const pct = Math.min(100, Math.max(0, (actualLiter / t.capacity) * 100));
+                const sales = getTankSalesStats(t.id);
+                const teoritis = Math.max(0, (parseFloat(state.awal) || 0) + (parseFloat(state.terima) || 0) - sales.totalLiter);
+                const diff = actualLiter - teoritis;
+
+                let diffBadgeClass = 'bg-slate-100 text-slate-700 border-slate-300';
+                let diffLabel = 'Normal (0 L)';
+                if (diff > 0.5) {
+                    diffBadgeClass = 'bg-emerald-100 text-emerald-800 border-emerald-300';
+                    diffLabel = `GAIN +${formatNumber(diff, 0)} L`;
+                } else if (diff < -0.5) {
+                    diffBadgeClass = 'bg-rose-100 text-rose-800 border-rose-300';
+                    diffLabel = `LOSS ${formatNumber(diff, 0)} L`;
+                }
+
+                const tankNozzles = NOZZLES_CONFIG.filter(n => n.tankId === t.id);
+                const nozzlesHtml = tankNozzles.map(n => {
+                    const nd = appState.nozzles[n.id];
+                    const nStats = getNozzleStats(n.id);
+                    const awalVal = nd.awal !== 0 ? nd.awal : '';
+                    const teraVal = nd.tera !== 0 ? nd.tera : '';
+                    const akhirVal = nd.akhir !== 0 ? nd.akhir : '';
+
+                    return `
+                        <div class="rounded-xl p-3 flex flex-col justify-between gap-2.5 border shadow-xs ${t.nozzleCardBg}">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs sm:text-sm font-extrabold ${t.nozzleTitleColor}">${n.name} (${n.code})</span>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-white/90 border border-slate-200/80 text-slate-700">${t.name}</span>
+                            </div>
+
+                            <!-- 3 Input Sejajar: Tot. Awal | Tera (L) | Tot. Akhir -->
+                            <div class="grid grid-cols-3 gap-2">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Tot. Awal</label>
+                                    <input type="number" step="0.01" placeholder="0" value="${awalVal}"
+                                        oninput="onCardNozzleChange(${n.id}, 'awal', this.value, '${t.id}')"
+                                        class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm sm:text-base font-mono-num font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Tera (L)</label>
+                                    <input type="number" step="0.01" placeholder="0" value="${teraVal}"
+                                        oninput="onCardNozzleChange(${n.id}, 'tera', this.value, '${t.id}')"
+                                        class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm sm:text-base font-mono-num font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Tot. Akhir</label>
+                                    <input type="number" step="0.01" placeholder="0" value="${akhirVal}"
+                                        oninput="onCardNozzleChange(${n.id}, 'akhir', this.value, '${t.id}')"
+                                        class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm sm:text-base font-mono-num font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+                            </div>
+
+                            <!-- Hasil Jual Liter (Bulat, Besar & Tebal) + Rupiah -->
+                            <div class="flex items-center justify-between pt-2 border-t border-slate-300/60">
+                                <span class="text-xs font-bold text-slate-700">
+                                    Jual: <strong id="card-noz-liter-${n.id}" class="text-lg sm:text-xl font-mono-num font-extrabold text-slate-950 ml-1">${formatNumber(nStats.liter, 0)} L</strong>
+                                </span>
+                                <span id="card-noz-rp-${n.id}" class="text-base sm:text-lg font-mono-num font-extrabold text-emerald-700">${formatRupiah(nStats.rupiah)}</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <!-- Header Kartu Tangki -->
+                        <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-extrabold px-2.5 py-1 rounded-lg border ${t.badgeBg}">${t.capacityKL}</span>
+                                <h3 class="text-sm sm:text-base font-extrabold text-slate-900">${t.label}</h3>
+                            </div>
+                            <div class="flex items-center gap-3 text-xs">
+                                <span class="text-slate-500 font-semibold">Kapasitas: <strong class="text-slate-800">${formatNumber(t.capacity, 0)} L</strong></span>
+                                <span id="tank-pct-badge-${t.id}" class="font-mono-num font-extrabold px-2 py-0.5 rounded bg-slate-200 text-slate-800">${pct.toFixed(1)}%</span>
+                            </div>
+                        </div>
+
+                        <!-- Isi Kartu: Kolom Kiri Visual Tangki + Kolom Kanan Panel Totalisator & Sounding -->
+                        <div class="p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+                            <!-- Kolom Kiri: Visual Silinder Tangki -->
+                            <div class="lg:col-span-3 flex flex-col items-center justify-center bg-slate-50 rounded-2xl border border-slate-200 p-4">
+                                <div class="relative w-28 h-44 rounded-3xl border-4 border-slate-300 bg-white overflow-hidden shadow-inner flex items-end">
+                                    <div id="tank-liquid-${t.id}" class="liquid-fill w-full transition-all" style="height: ${pct}%; background-color: ${t.hex}; opacity: 0.85;"></div>
+                                    <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-1">
+                                        <span id="tank-visual-liter-${t.id}" class="text-sm font-mono-num font-extrabold text-slate-900 bg-white/85 px-2 py-0.5 rounded-md shadow-xs">${formatNumber(actualLiter, 0)} L</span>
+                                        <span id="tank-visual-cm-${t.id}" class="text-[11px] font-bold text-slate-700 bg-white/80 px-1.5 py-0.2 rounded mt-1">${state.cm || 0} cm</span>
+                                    </div>
+                                </div>
+                                <div class="mt-2.5 text-center">
+                                    <div class="text-[11px] font-bold text-slate-500">Maks Tinggi Stik</div>
+                                    <div class="text-xs font-extrabold text-slate-800">${t.maxCm} cm</div>
+                                </div>
+                            </div>
+
+                            <!-- Kolom Kanan: Totalisator Nozzle + Stok Awal, Terima DO & Stik Akhir -->
+                            <div class="lg:col-span-9 space-y-3">
+                                <!-- Banner Total Penjualan Produk -->
+                                <div class="${t.summaryHeaderBg} text-white rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+                                    <div class="text-xs sm:text-sm font-extrabold tracking-wide uppercase">Total Penjualan ${t.label}</div>
+                                    <div class="flex items-center gap-4">
+                                        <span id="tank-sales-liter-${t.id}" class="text-lg sm:text-2xl font-mono-num font-extrabold text-amber-300">${formatNumber(sales.totalLiter, 0)} L</span>
+                                        <span id="tank-sales-rp-${t.id}" class="text-base sm:text-xl font-mono-num font-extrabold text-white">${formatRupiah(sales.totalRupiah)}</span>
+                                    </div>
+                                </div>
+
+                                <!-- Daftar Nozzle Berurutan ke Bawah -->
+                                <div class="grid grid-cols-1 gap-2.5">
+                                    ${nozzlesHtml}
+                                </div>
+
+                                <!-- Panel Mutasi Stok & Sounding (Menyatu di Bagian Totalisator Produk) -->
+                                <div class="bg-slate-50 rounded-xl border border-slate-200 p-3 space-y-3">
+                                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600">Data Sounding & Mutasi Stok ${t.name}</div>
+
+                                    <!-- Baris 1: Stok Awal & Terima DO -->
+                                    <div class="grid grid-cols-2 gap-2.5">
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Stok Awal (Liter)</label>
+                                            <input type="number" step="1" placeholder="0" value="${state.awal || ''}"
+                                                oninput="onTankInputChange('${t.id}', 'awal', this.value)"
+                                                class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm font-mono-num font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Terima DO (Liter)</label>
+                                            <input type="number" step="1" placeholder="0" value="${state.terima || ''}"
+                                                oninput="onTankInputChange('${t.id}', 'terima', this.value)"
+                                                class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm font-mono-num font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                        </div>
+                                    </div>
+
+                                    <!-- Baris 2: Stik Akhir (Kiri: Tinggi cm | Kanan: Jumlah Liter) -->
+                                    <div class="grid grid-cols-2 gap-2.5">
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Stik Akhir (Tinggi cm)</label>
+                                            <input type="number" step="0.1" placeholder="0.0" value="${state.cm || ''}"
+                                                oninput="onTankInputChange('${t.id}', 'cm', this.value)"
+                                                class="w-full bg-white border-2 border-blue-400 rounded-lg px-2.5 py-2 text-sm font-mono-num font-extrabold text-blue-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Stik Akhir (Jumlah Liter)</label>
+                                            <div id="tank-akhir-liter-${t.id}" class="w-full bg-slate-200/80 border border-slate-300 rounded-lg px-2.5 py-2 text-sm font-mono-num font-extrabold text-slate-900">
+                                                ${formatNumber(actualLiter, 0)} L
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Baris 3: Stok Teoritis & Gain / Loss -->
+                                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 text-xs">
+                                        <span class="text-slate-600 font-semibold">
+                                            Stok Teoritis: <strong id="tank-teoritis-${t.id}" class="font-mono-num text-slate-900">${formatNumber(teoritis, 0)} L</strong>
+                                        </span>
+                                        <span id="tank-diff-badge-${t.id}" class="px-2.5 py-1 rounded-lg border text-xs font-mono-num font-extrabold ${diffBadgeClass}">
+                                            ${diffLabel}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function refreshTankCardDynamicUI(tankId) {
+            const t = TANKS_CONFIG.find(item => item.id === tankId);
+            if (!t) return;
+            const state = appState.tanks[tankId];
+            const actualLiter = cmToLiter(tankId, state.cm);
+            const pct = Math.min(100, Math.max(0, (actualLiter / t.capacity) * 100));
+            const sales = getTankSalesStats(tankId);
+            const teoritis = Math.max(0, (parseFloat(state.awal) || 0) + (parseFloat(state.terima) || 0) - sales.totalLiter);
+            const diff = actualLiter - teoritis;
+
+            const liqEl = document.getElementById(`tank-liquid-${tankId}`);
+            if (liqEl) liqEl.style.height = `${pct}%`;
+
+            const visLitEl = document.getElementById(`tank-visual-liter-${tankId}`);
+            if (visLitEl) visLitEl.textContent = `${formatNumber(actualLiter, 0)} L`;
+
+            const visCmEl = document.getElementById(`tank-visual-cm-${tankId}`);
+            if (visCmEl) visCmEl.textContent = `${state.cm || 0} cm`;
+
+            const pctBadge = document.getElementById(`tank-pct-badge-${tankId}`);
+            if (pctBadge) pctBadge.textContent = `${pct.toFixed(1)}%`;
+
+            const akhirLitEl = document.getElementById(`tank-akhir-liter-${tankId}`);
+            if (akhirLitEl) akhirLitEl.textContent = `${formatNumber(actualLiter, 0)} L`;
+
+            const salesLitEl = document.getElementById(`tank-sales-liter-${tankId}`);
+            if (salesLitEl) salesLitEl.textContent = `${formatNumber(sales.totalLiter, 0)} L`;
+
+            const salesRpEl = document.getElementById(`tank-sales-rp-${tankId}`);
+            if (salesRpEl) salesRpEl.textContent = formatRupiah(sales.totalRupiah);
+
+            const teoEl = document.getElementById(`tank-teoritis-${tankId}`);
+            if (teoEl) teoEl.textContent = `${formatNumber(teoritis, 0)} L`;
+
+            const diffBadge = document.getElementById(`tank-diff-badge-${tankId}`);
+            if (diffBadge) {
+                diffBadge.className = 'px-2.5 py-1 rounded-lg border text-xs font-mono-num font-extrabold ';
+                if (diff > 0.5) {
+                    diffBadge.className += 'bg-emerald-100 text-emerald-800 border-emerald-300';
+                    diffBadge.textContent = `GAIN +${formatNumber(diff, 0)} L`;
+                } else if (diff < -0.5) {
+                    diffBadge.className += 'bg-rose-100 text-rose-800 border-rose-300';
+                    diffBadge.textContent = `LOSS ${formatNumber(diff, 0)} L`;
+                } else {
+                    diffBadge.className += 'bg-slate-100 text-slate-700 border-slate-300';
+                    diffBadge.textContent = 'Normal (0 L)';
+                }
+            }
+
+            renderRealtimeSummary();
+            renderMutationSummary();
+            renderReconciliationTable();
+            renderDailyCombinedTable();
+        }
+
+        function onCardNozzleChange(nozzleId, field, rawVal, tankId) {
+            appState.nozzles[nozzleId][field] = parseFloat(rawVal) || 0;
+            const st = getNozzleStats(nozzleId);
+            const litEl = document.getElementById(`card-noz-liter-${nozzleId}`);
+            const rpEl = document.getElementById(`card-noz-rp-${nozzleId}`);
+            if (litEl) litEl.textContent = `${formatNumber(st.liter, 0)} L`;
+            if (rpEl) rpEl.textContent = formatRupiah(st.rupiah);
+
+            refreshTankCardDynamicUI(tankId);
+            renderNozzlesTable();
+            triggerAutoSave();
+        }
+
+        function onTankInputChange(tankId, field, rawVal) {
+            appState.tanks[tankId][field] = parseFloat(rawVal) || 0;
+            refreshTankCardDynamicUI(tankId);
+            triggerAutoSave();
+        }
+
+        function renderNozzlesTable() {
+            const tbody = document.getElementById('nozzles-tbody');
+            const prodTbody = document.getElementById('product-sales-tbody');
+            if (!tbody || !prodTbody) return;
+
+            let grandLiter = 0;
+            let grandRupiah = 0;
+            let grandTera = 0;
+
+            tbody.innerHTML = NOZZLES_CONFIG.map(n => {
+                const st = getNozzleStats(n.id);
+                const tCfg = TANKS_CONFIG.find(t => t.id === n.tankId);
+                grandLiter += st.liter;
+                grandRupiah += st.rupiah;
+                grandTera += st.tera;
+
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2 px-3 font-extrabold text-slate-900">${n.name} (${n.code})</td>
+                        <td class="py-2 px-3">
+                            <span class="px-2 py-0.5 rounded text-[11px] font-bold border ${tCfg.badgeBg}">${tCfg.label}</span>
+                        </td>
+                        <td class="py-2 px-3 text-right">
+                            <input type="number" step="0.01" value="${st.awal || ''}" placeholder="0"
+                                oninput="onTableNozzleChange(${n.id}, 'awal', this.value)"
+                                class="w-28 text-right bg-white border border-slate-300 rounded-lg px-2 py-1 font-mono-num font-bold text-slate-900">
+                        </td>
+                        <td class="py-2 px-3 text-right">
+                            <input type="number" step="0.01" value="${st.tera || ''}" placeholder="0"
+                                oninput="onTableNozzleChange(${n.id}, 'tera', this.value)"
+                                class="w-20 text-right bg-white border border-slate-300 rounded-lg px-2 py-1 font-mono-num font-bold text-slate-900">
+                        </td>
+                        <td class="py-2 px-3 text-right">
+                            <input type="number" step="0.01" value="${st.akhir || ''}" placeholder="0"
+                                oninput="onTableNozzleChange(${n.id}, 'akhir', this.value)"
+                                class="w-28 text-right bg-white border border-slate-300 rounded-lg px-2 py-1 font-mono-num font-bold text-slate-900">
+                        </td>
+                        <td class="py-2 px-3 text-right font-mono-num font-extrabold text-base text-slate-900">${formatNumber(st.liter, 0)} L</td>
+                        <td class="py-2 px-3 text-right font-mono-num font-extrabold text-base text-emerald-700">${formatRupiah(st.rupiah)}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            document.getElementById('nozzle-total-liter').textContent = `${formatNumber(grandLiter, 0)} L`;
+            document.getElementById('nozzle-total-rupiah').textContent = formatRupiah(grandRupiah);
+            document.getElementById('nozzle-total-tera').textContent = `Total Tera: ${formatNumber(grandTera, 0)} L`;
+
+            prodTbody.innerHTML = PRODUCTS_LIST.map(p => {
+                const ps = getProductSalesStats(p.key);
+                const price = appState.prices[p.key] || 0;
+                const badges = NOZZLES_CONFIG
+                    .filter(n => n.product === p.key)
+                    .map(n => `<span class="inline-block px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-[10px] font-bold mr-1">${n.code}</span>`)
+                    .join('');
+
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-3 font-extrabold text-slate-800">${p.label}</td>
+                        <td class="py-2.5 px-3">${badges}</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num">${formatRupiah(price)}</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num">${formatNumber(ps.totalTera, 0)}</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num font-extrabold text-base text-slate-900">${formatNumber(ps.totalLiter, 0)} L</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num font-extrabold text-base text-emerald-700">${formatRupiah(ps.totalRupiah)}</td>
+                    </tr>
+                `;
+            }).join('') + `
+                <tr class="bg-slate-100 font-extrabold text-slate-900 border-t-2 border-slate-300">
+                    <td class="py-2.5 px-3" colspan="3">TOTAL PENJUALAN SHIFT</td>
+                    <td class="py-2.5 px-3 text-right font-mono-num">${formatNumber(grandTera, 0)}</td>
+                    <td class="py-2.5 px-3 text-right font-mono-num text-base">${formatNumber(grandLiter, 0)} L</td>
+                    <td class="py-2.5 px-3 text-right font-mono-num text-base text-emerald-700">${formatRupiah(grandRupiah)}</td>
+                </tr>
+            `;
+
+            renderDailyCombinedTable();
+        }
+
+        function getShiftNozzleFromHistoryOrActive(dateStr, shiftNum, nozzleId) {
+            if (appState.date === dateStr && Number(appState.shift) === Number(shiftNum)) {
+                return getNozzleStats(nozzleId);
+            }
+            const log = appState.history.find(h => h.date === dateStr && Number(h.shift) === Number(shiftNum));
+            if (log && log.nozzles && log.nozzles[nozzleId]) {
+                const nz = log.nozzles[nozzleId];
+                const cfg = NOZZLES_CONFIG.find(n => n.id === nozzleId);
+                const awal = parseFloat(nz.awal) || 0;
+                const tera = parseFloat(nz.tera) || 0;
+                const akhir = parseFloat(nz.akhir) || 0;
+                const liter = nz.liter !== undefined ? (parseFloat(nz.liter) || 0) : Math.max(0, (akhir > 0 ? Math.max(0, akhir - awal) : 0) - tera);
+                const rupiah = nz.rupiah !== undefined ? (parseFloat(nz.rupiah) || 0) : (liter * (appState.prices[cfg.product] || 0));
+                return { awal, tera, akhir, liter, rupiah };
+            }
+            return { awal: 0, tera: 0, akhir: 0, liter: 0, rupiah: 0 };
+        }
+
+        function getShiftTankFromHistoryOrActive(dateStr, shiftNum, tankId) {
+            if (appState.date === dateStr && Number(appState.shift) === Number(shiftNum)) {
+                const st = appState.tanks[tankId] || { cm: 0, awal: 0, terima: 0 };
+                const fisik = cmToLiter(tankId, st.cm);
+                return {
+                    exists: true,
+                    cm: parseFloat(st.cm) || 0,
+                    awal: parseFloat(st.awal) || 0,
+                    terima: parseFloat(st.terima) || 0,
+                    fisik: Math.round(fisik)
+                };
+            }
+            const log = appState.history.find(h => h.date === dateStr && Number(h.shift) === Number(shiftNum));
+            if (log && log.tanks && log.tanks[tankId]) {
+                const tk = log.tanks[tankId];
+                const fisik = tk.fisik !== undefined ? (parseFloat(tk.fisik) || 0) : cmToLiter(tankId, tk.cm || 0);
+                return {
+                    exists: true,
+                    cm: parseFloat(tk.cm) || 0,
+                    awal: parseFloat(tk.awal) || 0,
+                    terima: parseFloat(tk.terima) || 0,
+                    fisik: Math.round(fisik)
+                };
+            }
+            return { exists: false, cm: 0, awal: 0, terima: 0, fisik: 0 };
+        }
+
+        function renderDailyCombinedTable() {
+            const dailyNozTbody = document.getElementById('daily-nozzles-tbody');
+            const dailyProdTbody = document.getElementById('daily-product-tbody');
+            const dateLabel = document.getElementById('daily-recap-date-label');
+            const reconDateLabel = document.getElementById('recon-daily-date-label');
+            if (!dailyNozTbody || !dailyProdTbody) return;
+
+            const activeDate = appState.date;
+            if (dateLabel) dateLabel.textContent = activeDate;
+            if (reconDateLabel) reconDateLabel.textContent = activeDate;
+
+            let sumS1 = 0, sumS2 = 0, sumS3 = 0, sumAllLiter = 0, sumAllRp = 0;
+
+            dailyNozTbody.innerHTML = NOZZLES_CONFIG.map(n => {
+                const tCfg = TANKS_CONFIG.find(t => t.id === n.tankId);
+                const s1 = getShiftNozzleFromHistoryOrActive(activeDate, 1, n.id);
+                const s2 = getShiftNozzleFromHistoryOrActive(activeDate, 2, n.id);
+                const s3 = getShiftNozzleFromHistoryOrActive(activeDate, 3, n.id);
+
+                const rowLiter = s1.liter + s2.liter + s3.liter;
+                const rowRp = s1.rupiah + s2.rupiah + s3.rupiah;
+
+                sumS1 += s1.liter;
+                sumS2 += s2.liter;
+                sumS3 += s3.liter;
+                sumAllLiter += rowLiter;
+                sumAllRp += rowRp;
+
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2 px-3 font-extrabold text-slate-900">${n.name} (${n.code})</td>
+                        <td class="py-2 px-3">
+                            <span class="px-2 py-0.5 rounded text-[11px] font-bold border ${tCfg.badgeBg}">${tCfg.label}</span>
+                        </td>
+                        <td class="py-2 px-3 text-right font-mono-num text-slate-700">${formatNumber(s1.liter, 0)}</td>
+                        <td class="py-2 px-3 text-right font-mono-num text-slate-700">${formatNumber(s2.liter, 0)}</td>
+                        <td class="py-2 px-3 text-right font-mono-num text-slate-700">${formatNumber(s3.liter, 0)}</td>
+                        <td class="py-2 px-3 text-right font-mono-num font-extrabold text-base text-slate-900">${formatNumber(rowLiter, 0)} L</td>
+                        <td class="py-2 px-3 text-right font-mono-num font-extrabold text-base text-emerald-700">${formatRupiah(rowRp)}</td>
+                    </tr>
+                `;
+            }).join('') + `
+                <tr class="bg-indigo-50/80 font-extrabold text-slate-900 border-t-2 border-indigo-200">
+                    <td class="py-2.5 px-3" colspan="2">TOTAL 12 NOZZLE HARIAN</td>
+                    <td class="py-2.5 px-3 text-right font-mono-num">${formatNumber(sumS1, 0)}</td>
+                    <td class="py-2.5 px-3 text-right font-mono-num">${formatNumber(sumS2, 0)}</td>
+                    <td class="py-2.5 px-3 text-right font-mono-num">${formatNumber(sumS3, 0)}</td>
+                    <td class="py-2.5 px-3 text-right font-mono-num text-base text-indigo-950">${formatNumber(sumAllLiter, 0)} L</td>
+                    <td class="py-2.5 px-3 text-right font-mono-num text-base text-emerald-700">${formatRupiah(sumAllRp)}</td>
+                </tr>
+            `;
+
+            const totLitEl = document.getElementById('daily-total-liter');
+            const totRpEl = document.getElementById('daily-total-rupiah');
+            if (totLitEl) totLitEl.textContent = `${formatNumber(sumAllLiter, 0)} L`;
+            if (totRpEl) totRpEl.textContent = formatRupiah(sumAllRp);
+
+            dailyProdTbody.innerHTML = PRODUCTS_LIST.map(p => {
+                const pNozzles = NOZZLES_CONFIG.filter(n => n.product === p.key);
+                let pS1 = 0, pS2 = 0, pS3 = 0, pLit = 0, pRp = 0;
+
+                pNozzles.forEach(n => {
+                    const s1 = getShiftNozzleFromHistoryOrActive(activeDate, 1, n.id);
+                    const s2 = getShiftNozzleFromHistoryOrActive(activeDate, 2, n.id);
+                    const s3 = getShiftNozzleFromHistoryOrActive(activeDate, 3, n.id);
+                    pS1 += s1.liter;
+                    pS2 += s2.liter;
+                    pS3 += s3.liter;
+                    pLit += (s1.liter + s2.liter + s3.liter);
+                    pRp += (s1.rupiah + s2.rupiah + s3.rupiah);
+                });
+
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2 px-3 font-extrabold text-slate-800">${p.label}</td>
+                        <td class="py-2 px-3 text-right font-mono-num">${formatNumber(pS1, 0)}</td>
+                        <td class="py-2 px-3 text-right font-mono-num">${formatNumber(pS2, 0)}</td>
+                        <td class="py-2 px-3 text-right font-mono-num">${formatNumber(pS3, 0)}</td>
+                        <td class="py-2 px-3 text-right font-mono-num font-extrabold text-base text-slate-900">${formatNumber(pLit, 0)} L</td>
+                        <td class="py-2 px-3 text-right font-mono-num font-extrabold text-base text-emerald-700">${formatRupiah(pRp)}</td>
+                    </tr>
+                `;
+            }).join('') + `
+                <tr class="bg-slate-100 font-extrabold text-slate-900 border-t-2 border-slate-300">
+                    <td class="py-2.5 px-3">TOTAL HARIAN SEMUA PRODUK</td>
+                    <td class="py-2.5 px-3 text-right font-mono-num">${formatNumber(sumS1, 0)}</td>
+                    <td class="py-2.5 px-3 text-right font-mono-num">${formatNumber(sumS2, 0)}</td>
+                    <td class="py-2.5 px-3 text-right font-mono-num">${formatNumber(sumS3, 0)}</td>
+                    <td class="py-2.5 px-3 text-right font-mono-num text-base">${formatNumber(sumAllLiter, 0)} L</td>
+                    <td class="py-2.5 px-3 text-right font-mono-num text-base text-emerald-700">${formatRupiah(sumAllRp)}</td>
+                </tr>
+            `;
+
+            // Render Rekap Stok Awal, Penerimaan DO, Penjualan Harian & Gain/Loss Harian
+            const stockRowsHtml = TANKS_CONFIG.map(t => {
+                const tk1 = getShiftTankFromHistoryOrActive(activeDate, 1, t.id);
+                const tk2 = getShiftTankFromHistoryOrActive(activeDate, 2, t.id);
+                const tk3 = getShiftTankFromHistoryOrActive(activeDate, 3, t.id);
+
+                // Stok Awal Harian diambil dari shift paling awal yang tercatat/aktif pada hari ini
+                const activeShifts = [tk1, tk2, tk3].filter(item => item.exists && (item.awal > 0 || item.terima > 0 || item.fisik > 0 || item.cm > 0));
+                const firstShift = activeShifts.length > 0 ? activeShifts[0] : (tk1.exists ? tk1 : (tk2.exists ? tk2 : tk3));
+                const lastShiftWithFisik = [tk3, tk2, tk1].find(item => item.exists && (item.fisik > 0 || item.cm > 0)) || [tk3, tk2, tk1].find(item => item.exists) || tk1;
+
+                const stokAwalHari = firstShift ? firstShift.awal : 0;
+                const penerimaanHari = (tk1.terima || 0) + (tk2.terima || 0) + (tk3.terima || 0);
+
+                // Total Penjualan Harian tangki ini (S1 + S2 + S3)
+                const tankNozzles = NOZZLES_CONFIG.filter(n => n.tankId === t.id);
+                let jualHari = 0;
+                tankNozzles.forEach(n => {
+                    const ns1 = getShiftNozzleFromHistoryOrActive(activeDate, 1, n.id);
+                    const ns2 = getShiftNozzleFromHistoryOrActive(activeDate, 2, n.id);
+                    const ns3 = getShiftNozzleFromHistoryOrActive(activeDate, 3, n.id);
+                    jualHari += (ns1.liter + ns2.liter + ns3.liter);
+                });
+
+                const teoritisHari = Math.max(0, stokAwalHari + penerimaanHari - jualHari);
+                const stokAkhirFisikHari = lastShiftWithFisik ? lastShiftWithFisik.fisik : 0;
+                const diffHari = stokAkhirFisikHari - teoritisHari;
+
+                let statusBadge = '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">Normal</span>';
+                let diffColor = 'text-slate-700';
+                if (diffHari > 0.5) {
+                    statusBadge = '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Gain (+)</span>';
+                    diffColor = 'text-emerald-700';
+                } else if (diffHari < -0.5) {
+                    statusBadge = '<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">Loss (-)</span>';
+                    diffColor = 'text-rose-700';
+                }
+
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-3 font-extrabold text-slate-800">
+                            <span class="px-2 py-0.5 rounded text-[11px] font-bold border mr-1.5 ${t.badgeBg}">${t.capacityKL}</span>${t.label}
+                        </td>
+                        <td class="py-2.5 px-3 text-right font-mono-num font-bold text-slate-800">${formatNumber(stokAwalHari, 0)}</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num font-bold text-indigo-700">${formatNumber(penerimaanHari, 0)}</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num font-bold text-blue-700">${formatNumber(jualHari, 0)}</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num text-slate-700">${formatNumber(teoritisHari, 0)}</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num font-extrabold text-slate-900">${formatNumber(stokAkhirFisikHari, 0)}</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num font-extrabold text-sm ${diffColor}">${diffHari > 0 ? '+' : ''}${formatNumber(diffHari, 0)} L</td>
+                        <td class="py-2.5 px-3 text-center">${statusBadge}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            const dailyStockTbody = document.getElementById('daily-stock-recon-tbody');
+            const reconDailyStockTbody = document.getElementById('recon-daily-stock-tbody');
+            if (dailyStockTbody) dailyStockTbody.innerHTML = stockRowsHtml;
+            if (reconDailyStockTbody) reconDailyStockTbody.innerHTML = stockRowsHtml;
+        }
+
+        function onTableNozzleChange(nozzleId, field, rawVal) {
+            appState.nozzles[nozzleId][field] = parseFloat(rawVal) || 0;
+            renderTanksGrid();
+            renderNozzlesTable();
+            renderMutationSummary();
+            renderReconciliationTable();
+            triggerAutoSave();
+        }
+
+        function renderMutationSummary() {
+            const tbody = document.getElementById('mutation-summary-tbody');
+            if (!tbody) return;
+
+            tbody.innerHTML = TANKS_CONFIG.map(t => {
+                const st = appState.tanks[t.id];
+                const sales = getTankSalesStats(t.id);
+                const teoritis = Math.max(0, (parseFloat(st.awal) || 0) + (parseFloat(st.terima) || 0) - sales.totalLiter);
+                const fisik = cmToLiter(t.id, st.cm);
+                const diff = fisik - teoritis;
+                const diffColor = diff > 0.5 ? 'text-emerald-700' : (diff < -0.5 ? 'text-rose-700' : 'text-slate-700');
+
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2 px-3 font-extrabold text-slate-800">${t.label}</td>
+                        <td class="py-2 px-3 text-right font-mono-num">${formatNumber(st.awal, 0)}</td>
+                        <td class="py-2 px-3 text-right font-mono-num">${formatNumber(st.terima, 0)}</td>
+                        <td class="py-2 px-3 text-right font-mono-num font-bold text-blue-700">${formatNumber(sales.totalLiter, 0)}</td>
+                        <td class="py-2 px-3 text-right font-mono-num">${formatNumber(teoritis, 0)}</td>
+                        <td class="py-2 px-3 text-right font-mono-num font-bold">${formatNumber(fisik, 0)}</td>
+                        <td class="py-2 px-3 text-right font-mono-num font-extrabold ${diffColor}">${diff > 0 ? '+' : ''}${formatNumber(diff, 0)}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderReconciliationTable() {
+            const tbody = document.getElementById('recon-tbody');
+            if (!tbody) return;
+
+            tbody.innerHTML = TANKS_CONFIG.map(t => {
+                const st = appState.tanks[t.id];
+                const sales = getTankSalesStats(t.id);
+                const teoritis = Math.max(0, (parseFloat(st.awal) || 0) + (parseFloat(st.terima) || 0) - sales.totalLiter);
+                const fisik = cmToLiter(t.id, st.cm);
+                const diff = fisik - teoritis;
+
+                let statusHtml = '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">Normal</span>';
+                if (diff > 0.5) statusHtml = '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Gain (+)</span>';
+                if (diff < -0.5) statusHtml = '<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">Loss (-)</span>';
+
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-3 font-extrabold text-slate-800">${t.label}</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num">${formatNumber(st.awal, 0)}</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num">${formatNumber(st.terima, 0)}</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num font-bold text-blue-700">${formatNumber(sales.totalLiter, 0)}</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num">${formatNumber(teoritis, 0)}</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num">${st.cm || 0} cm</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num font-extrabold">${formatNumber(fisik, 0)}</td>
+                        <td class="py-2.5 px-3 text-right font-mono-num font-extrabold">${diff > 0 ? '+' : ''}${formatNumber(diff, 0)}</td>
+                        <td class="py-2.5 px-3 text-center">${statusHtml}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderPricesGrid() {
+            const grid = document.getElementById('prices-grid');
+            if (!grid) return;
+            grid.innerHTML = PRODUCTS_LIST.map(p => `
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    <label class="block text-xs font-extrabold text-slate-700 mb-1">${p.label}</label>
+                    <input type="number" id="price-input-${p.key}" value="${appState.prices[p.key] || p.defaultPrice}"
+                        class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-mono-num font-extrabold text-slate-900">
+                </div>
+            `).join('');
+        }
+
+        function savePrices() {
+            PRODUCTS_LIST.forEach(p => {
+                const el = document.getElementById(`price-input-${p.key}`);
+                if (el) appState.prices[p.key] = parseFloat(el.value) || 0;
+            });
+            localStorage.setItem('spbu7495710_prices', JSON.stringify(appState.prices));
+            renderAll();
+            showToast('Harga BBM berhasil diperbarui!', 'success');
+        }
+
+        function renderCalibrationTable() {
+            const tankId = document.getElementById('calib-tank-select').value;
+            const tbody = document.getElementById('calib-tbody');
+            const rows = appState.calibrations[tankId] || [];
+
+            tbody.innerHTML = rows.map((r, idx) => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-1.5 px-3">
+                        <input type="number" step="0.1" value="${r.cm}"
+                            onchange="updateCalibRow('${tankId}', ${idx}, 'cm', this.value)"
+                            class="w-24 bg-white border border-slate-300 rounded px-2 py-1 font-mono-num font-bold">
+                    </td>
+                    <td class="py-1.5 px-3">
+                        <input type="number" step="1" value="${r.liter}"
+                            onchange="updateCalibRow('${tankId}', ${idx}, 'liter', this.value)"
+                            class="w-32 bg-white border border-slate-300 rounded px-2 py-1 font-mono-num font-bold">
+                    </td>
+                    <td class="py-1.5 px-3 text-right">
+                        <button onclick="deleteCalibRow('${tankId}', ${idx})" class="text-rose-600 hover:underline font-bold cursor-pointer">Hapus</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function updateCalibRow(tankId, idx, field, val) {
+            appState.calibrations[tankId][idx][field] = parseFloat(val) || 0;
+            appState.calibrations[tankId].sort((a, b) => a.cm - b.cm);
+            localStorage.setItem('spbu7495710_calib', JSON.stringify(appState.calibrations));
+            renderCalibrationTable();
+            renderAll();
+        }
+
+        function addCalibrationRow() {
+            const tankId = document.getElementById('calib-tank-select').value;
+            appState.calibrations[tankId].push({ cm: 0, liter: 0 });
+            localStorage.setItem('spbu7495710_calib', JSON.stringify(appState.calibrations));
+            renderCalibrationTable();
+        }
+
+        function deleteCalibRow(tankId, idx) {
+            appState.calibrations[tankId].splice(idx, 1);
+            localStorage.setItem('spbu7495710_calib', JSON.stringify(appState.calibrations));
+            renderCalibrationTable();
+            renderAll();
+        }
+
+        // =========================================================================
+        // 6. SIMPAN LAPORAN SHIFT OTOMATIS, RIWAYAT & SINKRONISASI CLOUD
+        // =========================================================================
+        let autoSaveTimer = null;
+
+        function setAutoSaveStatus(stateText, isSaving = false) {
+            const el = document.getElementById('autosave-indicator');
+            if (!el) return;
+            el.textContent = stateText;
+            if (isSaving) {
+                el.className = 'text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200';
+            } else {
+                el.className = 'text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200';
+            }
+        }
+
+        function triggerAutoSave(immediate = false) {
+            setAutoSaveStatus('⏳ Menyimpan...', true);
+            clearTimeout(autoSaveTimer);
+            if (immediate) {
+                saveShiftReport(false, true);
+                return;
+            }
+            autoSaveTimer = setTimeout(() => {
+                saveShiftReport(false, true);
+            }, 400);
+        }
+
+        function saveShiftReport(notify = true, syncCloud = true) {
+            appState.date = document.getElementById('report-date').value || appState.date;
+            appState.operator = document.getElementById('operator-name').value.trim();
+
+            let totalLiter = 0;
+            let totalRupiah = 0;
+            const nozzlesSnapshot = {};
+            NOZZLES_CONFIG.forEach(n => {
+                const st = getNozzleStats(n.id);
+                totalLiter += st.liter;
+                totalRupiah += st.rupiah;
+                nozzlesSnapshot[n.id] = {
+                    awal: st.awal,
+                    tera: st.tera,
+                    akhir: st.akhir,
+                    liter: st.liter,
+                    rupiah: st.rupiah
+                };
+            });
+
+            const tanksSnapshot = {};
+            TANKS_CONFIG.forEach(t => {
+                const st = appState.tanks[t.id];
+                const fisik = cmToLiter(t.id, st.cm);
+                const sales = getTankSalesStats(t.id);
+                const teoritis = Math.max(0, (parseFloat(st.awal) || 0) + (parseFloat(st.terima) || 0) - sales.totalLiter);
+                tanksSnapshot[t.id] = {
+                    cm: parseFloat(st.cm) || 0,
+                    awal: parseFloat(st.awal) || 0,
+                    terima: parseFloat(st.terima) || 0,
+                    fisik: Math.round(fisik),
+                    teoritis: Math.round(teoritis),
+                    selisih: Math.round(fisik - teoritis)
+                };
+            });
+
+            const record = {
+                id: `${appState.date}_S${appState.shift}`,
+                date: appState.date,
+                shift: Number(appState.shift),
+                operator: appState.operator,
+                totalLiter: Math.round(totalLiter),
+                totalRupiah: Math.round(totalRupiah),
+                tanks: tanksSnapshot,
+                nozzles: nozzlesSnapshot,
+                updatedAt: new Date().toISOString()
+            };
+
+            const existingIdx = appState.history.findIndex(h => h.date === record.date && Number(h.shift) === record.shift);
+            if (existingIdx >= 0) {
+                appState.history[existingIdx] = record;
+            } else {
+                appState.history.unshift(record);
+            }
+
+            // Perbarui estafet berantai untuk shift-shift berikutnya jika sudah ada
+            cascadeRelayForward(record.date, record.shift);
+
+            localStorage.setItem('spbu7495710_history', JSON.stringify(appState.history));
+            renderHistoryTable();
+
+            const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            setAutoSaveStatus(`✓ Tersimpan Otomatis (${nowTime})`, false);
+
+            if (notify) {
+                showToast(`Laporan ${record.date} Shift ${record.shift} tersimpan & disinkronkan!`, 'success');
+            }
+
+            if (syncCloud) {
+                pushToCloud(record);
+            }
+        }
+
+        window.addEventListener('beforeunload', function () {
+            saveShiftReport(false, false);
+        });
+
+        function renderHistoryTable() {
+            const tbody = document.getElementById('history-tbody');
+            if (!tbody) return;
+
+            const sorted = appState.history.slice().sort((a, b) => {
+                if (a.date !== b.date) return b.date.localeCompare(a.date);
+                return Number(b.shift) - Number(a.shift);
+            });
+
+            if (sorted.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-4 text-center text-slate-400">Belum ada laporan shift tersimpan.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = sorted.map(h => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-2 px-3 font-mono-num font-bold text-slate-800">${h.date}</td>
+                    <td class="py-2 px-3 font-extrabold text-blue-700">Shift ${h.shift}</td>
+                    <td class="py-2 px-3 text-slate-700">${h.operator || '-'}</td>
+                    <td class="py-2 px-3 text-right font-mono-num font-extrabold">${formatNumber(h.totalLiter, 0)} L</td>
+                    <td class="py-2 px-3 text-right font-mono-num font-extrabold text-emerald-700">${formatRupiah(h.totalRupiah)}</td>
+                    <td class="py-2 px-3 text-center">
+                        <button onclick="loadHistoryRecord('${h.date}', ${h.shift})"
+                            class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer">
+                            Muat
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function loadHistoryRecord(dateStr, shiftNum) {
+            loadShiftContext(dateStr, shiftNum);
+            switchTab('tab-tanks');
+            showToast(`Memuat ${dateStr} Shift ${shiftNum}`, 'info');
+        }
+
+        function exportHistoryCSV() {
+            if (appState.history.length === 0) {
+                showToast('Belum ada riwayat untuk diunduh.', 'warning');
+                return;
+            }
+            const headers = ['Tanggal', 'Shift', 'Pengawas', 'Total_Liter', 'Total_Rupiah'];
+            const lines = appState.history.map(h => [
+                h.date, h.shift, `"${(h.operator || '').replace(/"/g, '""')}"`, h.totalLiter, h.totalRupiah
+            ].join(','));
+            const csv = [headers.join(','), ...lines].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Laporan_SPBU_7495710_${appState.date}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function getGasUrl() {
+            return localStorage.getItem('spbu7495710_gas_url') || DEFAULT_GAS_URL;
+        }
+
+        function saveGasUrl() {
+            const val = document.getElementById('gas-url-input').value.trim();
+            if (!val) return;
+            localStorage.setItem('spbu7495710_gas_url', val);
+            showToast('URL Google Apps Script disimpan!', 'success');
+            updateSyncIndicator();
+        }
+
+        function updateSyncIndicator() {
+            const url = getGasUrl();
+            const dot = document.getElementById('sync-dot');
+            if (url && !url.includes('PLACEHOLDER')) {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+            }
+        }
+
+        async function pushToCloud(record) {
+            const url = getGasUrl();
+            if (!url || url.includes('PLACEHOLDER')) return;
+            try {
+                await fetch(url, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'saveShift', payload: record })
+                });
+            } catch (e) {
+                console.warn('Cloud push skipped:', e);
+            }
+        }
+
+        async function syncFromCloud(notify = false) {
+            const url = getGasUrl();
+            if (!url || url.includes('PLACEHOLDER')) {
+                if (notify) showToast('Masukkan URL Google Apps Script terlebih dahulu.', 'warning');
+                return;
+            }
+            try {
+                const res = await fetch(`${url}?action=getAll`);
+                const data = await res.json();
+                if (Array.isArray(data.history)) {
+                    appState.history = data.history;
+                    localStorage.setItem('spbu7495710_history', JSON.stringify(appState.history));
+                    loadShiftContext(appState.date, appState.shift);
+                    if (notify) showToast('Data berhasil disinkronkan dari Google Sheets!', 'success');
+                }
+            } catch (e) {
+                if (notify) showToast('Gagal memuat dari Google Sheets.', 'error');
+            }
+        }
+
+        // =========================================================================
+        // 7. NAVIGASI TAB & TOGGLE COLLAPSIBLE
+        // =========================================================================
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            const target = document.getElementById(tabId);
+            if (target) target.classList.remove('hidden');
+
+            document.querySelectorAll('.nav-tab').forEach(btn => {
+                btn.classList.remove('bg-blue-600', 'text-white', 'font-extrabold');
+                btn.classList.add('text-slate-300', 'hover:bg-slate-800', 'font-bold');
+            });
+            const activeNav = document.getElementById(`nav-${tabId}`);
+            if (activeNav) {
+                activeNav.classList.remove('text-slate-300', 'hover:bg-slate-800', 'font-bold');
+                activeNav.classList.add('bg-blue-600', 'text-white', 'font-extrabold');
+            }
+        }
+
+        function toggleSyncPanel() {
+            document.getElementById('sync-panel').classList.toggle('hidden');
+        }
+
+        function toggleSummarySection() {
+            const body = document.getElementById('summary-section-body');
+            const label = document.getElementById('summary-toggle-label');
+            const isHidden = body.classList.toggle('hidden');
+            label.textContent = isHidden ? 'Tampilkan ▼' : 'Sembunyikan ▲';
+        }
+
+        function toggleMutationSection() {
+            const body = document.getElementById('mutation-section-body');
+            const label = document.getElementById('mutation-toggle-label');
+            const isHidden = body.classList.toggle('hidden');
+            label.textContent = isHidden ? 'Tampilkan ▼' : 'Sembunyikan ▲';
+        }
+
+        function renderAll() {
+            renderRealtimeSummary();
+            renderTanksGrid();
+            renderMutationSummary();
+            renderNozzlesTable();
+            renderReconciliationTable();
+            renderHistoryTable();
+            renderPricesGrid();
+            renderCalibrationTable();
+        }
+
+        // =========================================================================
+        // 8. INISIALISASI SAAT HALAMAN DIBUKA
+        // =========================================================================
+        window.onload = function () {
+            initCalibrations();
+
+            const savedPrices = localStorage.getItem('spbu7495710_prices');
+            if (savedPrices) {
+                try {
+                    appState.prices = { ...appState.prices, ...JSON.parse(savedPrices) };
+                } catch (e) {}
+            }
+
+            const savedHistory = localStorage.getItem('spbu7495710_history');
+            if (savedHistory) {
+                try {
+                    appState.history = JSON.parse(savedHistory) || [];
+                } catch (e) {
+                    appState.history = [];
+                }
+            }
+
+            document.getElementById('gas-url-input').value = getGasUrl();
+            updateSyncIndicator();
+
+            loadShiftContext(appState.date, appState.shift);
+        };
+    </script>
+</body>
+</html>
